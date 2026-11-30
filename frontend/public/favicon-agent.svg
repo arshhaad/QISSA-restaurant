@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#ffffff" />
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#0a0a0a" stroke-width="3" />
+  <text
+    x="33"
+    y="28"
+    text-anchor="middle"
+    font-family="'Plus Jakarta Sans', Arial, sans-serif"
+    font-size="13.5"
+    font-weight="700"
+    letter-spacing="2"
+    fill="#0a0a0a"
+  >QISSA</text>
+  <rect x="8" y="36" width="48" height="19" rx="6" fill="#065f46" />
+  <text
+    x="32"
+    y="49"
+    text-anchor="middle"
+    font-family="'Plus Jakarta Sans', Arial, sans-serif"
+    font-size="10.5"
+    font-weight="800"
+    letter-spacing="0.8"
+    fill="#ffffff"
+  >AGENT</text>
+</svg>

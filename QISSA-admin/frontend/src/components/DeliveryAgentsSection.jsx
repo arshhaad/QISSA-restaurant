@@ -9,10 +9,20 @@ import {
   updateDeliveryAgent,
 } from '../api/admin'
 
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'Q'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
 export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
   const [agents, setAgents] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'online' | 'active' | 'inactive' | 'blocked'
+
   const [selectedAgentId, setSelectedAgentId] = useState(null)
   const [agentDetail, setAgentDetail] = useState(null)
   const [detailTab, setDetailTab] = useState('orders') // 'orders' | 'wallet' | 'reviews' | 'performance'
@@ -72,6 +82,10 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
     }
   }, [selectedAgentId, loadDetail])
 
+  async function syncParent() {
+    if (onOrdersChanged) await onOrdersChanged()
+  }
+
   function openAddModal() {
     setAgentForm({
       id: null,
@@ -115,6 +129,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
       setAgentModalOpen(false)
       await loadAgents()
       if (selectedAgentId) await loadDetail(selectedAgentId)
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
@@ -126,6 +141,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
       await updateDeliveryAgent(token, agent.id, { is_active: !agent.is_active })
       await loadAgents()
       if (selectedAgentId === agent.id) await loadDetail(agent.id)
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
@@ -137,20 +153,25 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
       await updateDeliveryAgent(token, agent.id, { is_blocked: !agent.is_blocked })
       await loadAgents()
       if (selectedAgentId === agent.id) await loadDetail(agent.id)
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
   }
 
-  async function handleDeleteAgent(agentId) {
+  async function handleDeleteAgent(agent) {
+    if (!window.confirm(`Remove delivery agent "${agent.name}" (${agent.phone_number})?`)) {
+      return
+    }
     setError('')
     try {
-      await deleteDeliveryAgent(token, agentId)
-      if (selectedAgentId === agentId) {
+      await deleteDeliveryAgent(token, agent.id)
+      if (selectedAgentId === agent.id) {
         setSelectedAgentId(null)
         setAgentDetail(null)
       }
       await loadAgents()
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
@@ -162,7 +183,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
       await assignOrderToAgent(token, orderId, newAgentId ? Number(newAgentId) : null)
       await loadAgents()
       if (selectedAgentId) await loadDetail(selectedAgentId)
-      if (onOrdersChanged) await onOrdersChanged()
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
@@ -181,10 +202,54 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
       setWalletForm({ tx_type: 'ADJUSTMENT', amount: '', description: '' })
       await loadDetail(selectedAgentId)
       await loadAgents()
+      await syncParent()
     } catch (err) {
       setError(err.message)
     }
   }
+
+  const summary = useMemo(() => {
+    const active = agents.filter((a) => a.is_active && !a.is_blocked).length
+    const online = agents.filter((a) => a.is_active && !a.is_blocked && a.is_available).length
+    const deliveries = agents.reduce((sum, a) => sum + (a.performance?.total_deliveries || 0), 0)
+    const inTransit = agents.reduce(
+      (sum, a) => sum + (a.performance?.assigned_active_orders || 0),
+      0
+    )
+    const totalWallet = agents.reduce((sum, a) => sum + Number(a.wallet_balance || 0), 0)
+    const rated = agents.filter((a) => a.performance?.average_rating != null)
+    const avgRating =
+      rated.length > 0
+        ? (
+            rated.reduce((sum, a) => sum + Number(a.performance.average_rating), 0) / rated.length
+          ).toFixed(1)
+        : null
+    return { active, online, deliveries, inTransit, totalWallet, avgRating }
+  }, [agents])
+
+  const filteredAgents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return agents.filter((a) => {
+      if (statusFilter === 'online' && !(a.is_active && !a.is_blocked && a.is_available)) {
+        return false
+      }
+      if (statusFilter === 'active' && !(a.is_active && !a.is_blocked)) {
+        return false
+      }
+      if (statusFilter === 'inactive' && a.is_active) {
+        return false
+      }
+      if (statusFilter === 'blocked' && !a.is_blocked) {
+        return false
+      }
+      if (!q) return true
+      return (
+        a.name.toLowerCase().includes(q) ||
+        a.phone_number.toLowerCase().includes(q) ||
+        (a.vehicle_info || '').toLowerCase().includes(q)
+      )
+    })
+  }, [agents, searchQuery, statusFilter])
 
   const filteredAgentOrders = useMemo(() => {
     const list = agentDetail?.orders || []
@@ -224,54 +289,288 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
 
       {/* Agent List or Agent Details */}
       {!selectedAgentId || !agentDetail ? (
-        <section className="panel">
-          <div className="panel-header-row">
-            <div>
-              <h2>Delivery Agents</h2>
-              <p className="muted">
-                Registered QISSA delivery partners ({agents.length}) · Agent login at{' '}
-                <code>/agent</code>
-              </p>
+        <>
+          {/* Premium Summary KPI Cards */}
+          <section className="agent-summary-strip" aria-label="Delivery fleet overview">
+            <div className="agent-lux-kpi">
+              <div className="agent-lux-kpi-top">
+                <span className="kpi-label">Fleet Partners</span>
+                <span className="agent-kpi-chip">{summary.active} active</span>
+              </div>
+              <strong className="agent-lux-val">{agents.length}</strong>
+              <span className="kpi-sub">Registered QISSA riders</span>
             </div>
-            <button type="button" className="primary-btn small-btn" onClick={openAddModal}>
-              + Add Delivery Agent
-            </button>
-          </div>
 
-          {loading && agents.length === 0 ? (
-            <p className="muted">Loading delivery agents...</p>
-          ) : agents.length === 0 ? (
-            <p className="muted">
-              No delivery agents registered yet. Add an agent by phone number so they can sign in
-              at <code>/agent</code>.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Agent</th>
-                    <th>Joined</th>
-                    <th>Status</th>
-                    <th>Deliveries</th>
-                    <th>Wallet</th>
-                    <th>Rating</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {agents.map((agent) => (
-                    <tr key={agent.id}>
-                      <td>
-                        <strong>{agent.name}</strong>
-                        <div className="muted-inline">{agent.phone_number}</div>
-                        {agent.vehicle_info && (
-                          <div className="muted-inline">{agent.vehicle_info}</div>
-                        )}
-                      </td>
-                      <td>{formatDate(agent.joining_date)}</td>
-                      <td>
-                        <div className="agent-status-stack">
+            <div className="agent-lux-kpi">
+              <div className="agent-lux-kpi-top">
+                <span className="kpi-label">Online &amp; Ready</span>
+                <span className="agent-live-badge">
+                  <span className="agent-live-dot" /> Live
+                </span>
+              </div>
+              <strong className="agent-lux-val">{summary.online}</strong>
+              <span className="kpi-sub">Available for instant dispatch</span>
+            </div>
+
+            <div className="agent-lux-kpi">
+              <div className="agent-lux-kpi-top">
+                <span className="kpi-label">Total Deliveries</span>
+                <span className="agent-kpi-chip">{summary.inTransit} in transit</span>
+              </div>
+              <strong className="agent-lux-val">{summary.deliveries}</strong>
+              <span className="kpi-sub">Completed across all riders</span>
+            </div>
+
+            <div className="agent-lux-kpi">
+              <div className="agent-lux-kpi-top">
+                <span className="kpi-label">Partner Wallets</span>
+                <span className="agent-kpi-chip">
+                  {summary.avgRating ? `★ ${summary.avgRating}` : 'Unrated'}
+                </span>
+              </div>
+              <strong className="agent-lux-val">₹{summary.totalWallet.toFixed(2)}</strong>
+              <span className="kpi-sub">Combined payable balance</span>
+            </div>
+          </section>
+
+          <section className="panel agent-directory-panel">
+            <div className="agent-directory-header">
+              <div>
+                <h2>Delivery Partners</h2>
+                <p className="muted">
+                  Manage rider accounts, assignments, wallets &amp; ratings · Portal:{' '}
+                  <a
+                    href="http://localhost:5173/agent"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="agent-portal-link"
+                  >
+                    /agent ↗
+                  </a>
+                </p>
+              </div>
+              <button type="button" className="primary-btn agent-add-cta" onClick={openAddModal}>
+                + Add Delivery Agent
+              </button>
+            </div>
+
+            {/* Search & Filter Toolbar */}
+            <div className="agent-toolbar">
+              <div className="agent-search-wrap">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  className="agent-search-input"
+                  placeholder="Search by agent name, phone, or vehicle..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              <div className="category-filter-pills" role="group" aria-label="Filter delivery agents">
+                {[
+                  { id: 'all', label: `All (${agents.length})` },
+                  { id: 'online', label: `Online (${summary.online})` },
+                  { id: 'active', label: `Active (${summary.active})` },
+                  { id: 'inactive', label: 'Inactive' },
+                  { id: 'blocked', label: 'Blocked' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`cat-pill ${statusFilter === f.id ? 'active' : ''}`}
+                    onClick={() => setStatusFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loading && agents.length === 0 ? (
+              <p className="muted">Loading delivery agents...</p>
+            ) : filteredAgents.length === 0 ? (
+              <div className="agent-empty-state">
+                <p className="muted">
+                  {agents.length === 0
+                    ? 'No delivery agents registered yet. Click "+ Add Delivery Agent" to onboard your first rider.'
+                    : 'No delivery agents match your current search or filter.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop / Tablet Directory Table */}
+                <div className="table-wrap agent-desktop-table">
+                  <table className="agent-lux-table">
+                    <thead>
+                      <tr>
+                        <th>Delivery Partner</th>
+                        <th>Joined</th>
+                        <th>Availability</th>
+                        <th>Deliveries</th>
+                        <th>Wallet Balance</th>
+                        <th>Rating</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredAgents.map((agent) => (
+                        <tr key={agent.id}>
+                          <td>
+                            <div className="agent-identity-cell">
+                              <span className="agent-avatar" aria-hidden="true">
+                                {getInitials(agent.name)}
+                              </span>
+                              <div>
+                                <div className="agent-name-row">
+                                  <strong className="agent-name-link">{agent.name}</strong>
+                                  {agent.vehicle_info && (
+                                    <span className="agent-vehicle-chip">{agent.vehicle_info}</span>
+                                  )}
+                                </div>
+                                <span className="muted-inline">{agent.phone_number}</span>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="agent-date-chip">{formatDate(agent.joining_date)}</span>
+                          </td>
+                          <td>
+                            <div className="agent-status-stack">
+                              <span
+                                className={`status-pill ${
+                                  agent.is_blocked
+                                    ? 'blocked-pill'
+                                    : agent.is_active
+                                      ? 'active-pill'
+                                      : ''
+                                }`}
+                              >
+                                {agent.is_blocked
+                                  ? 'Blocked'
+                                  : agent.is_active
+                                    ? 'Active'
+                                    : 'Inactive'}
+                              </span>
+                              <span
+                                className={`agent-avail-indicator ${
+                                  agent.is_available ? 'is-online' : 'is-offline'
+                                }`}
+                              >
+                                <span className="avail-dot" />
+                                {agent.is_available ? 'Online' : 'Offline'}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <div className="agent-metric-cell">
+                              <strong>{agent.performance.total_deliveries}</strong>{' '}
+                              <span className="muted-inline">done</span>
+                              <div className="muted-inline">
+                                {agent.performance.assigned_active_orders} active
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <strong className="agent-wallet-amount">
+                              ₹{agent.wallet_balance.toFixed(2)}
+                            </strong>
+                            <div className="muted-inline">
+                              ₹{Number(agent.commission_per_order || 0).toFixed(0)}/order
+                            </div>
+                          </td>
+                          <td>
+                            {agent.performance.average_rating ? (
+                              <span className="agent-rating-pill">
+                                ★ {agent.performance.average_rating}{' '}
+                                <span>({agent.performance.review_count})</span>
+                              </span>
+                            ) : (
+                              <span className="muted-inline">No reviews</span>
+                            )}
+                          </td>
+                          <td>
+                            <div className="agent-actions-bar">
+                              <button
+                                type="button"
+                                className="agent-action-primary"
+                                onClick={() => {
+                                  setSelectedAgentId(agent.id)
+                                  setDetailTab('orders')
+                                }}
+                              >
+                                Manage →
+                              </button>
+                              <button
+                                type="button"
+                                className="agent-action-ghost"
+                                onClick={() => openEditModal(agent)}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="agent-action-ghost"
+                                onClick={() => handleToggleActive(agent)}
+                              >
+                                {agent.is_active ? 'Deactivate' : 'Activate'}
+                              </button>
+                              <button
+                                type="button"
+                                className={
+                                  agent.is_blocked ? 'agent-action-primary' : 'agent-action-danger'
+                                }
+                                onClick={() => handleToggleBlock(agent)}
+                              >
+                                {agent.is_blocked ? 'Unblock' : 'Block'}
+                              </button>
+                              <button
+                                type="button"
+                                className="danger-link"
+                                onClick={() => handleDeleteAgent(agent)}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile & Compact Tablet Responsive Cards */}
+                <div className="agent-mobile-cards">
+                  {filteredAgents.map((agent) => (
+                    <article key={agent.id} className="agent-mobile-card">
+                      <div className="agent-mobile-card-top">
+                        <div className="agent-identity-cell">
+                          <span className="agent-avatar" aria-hidden="true">
+                            {getInitials(agent.name)}
+                          </span>
+                          <div>
+                            <strong>{agent.name}</strong>
+                            <div className="muted-inline">{agent.phone_number}</div>
+                            {agent.vehicle_info && (
+                              <span className="agent-vehicle-chip">{agent.vehicle_info}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="agent-status-stack align-end">
                           <span
                             className={`status-pill ${
                               agent.is_blocked
@@ -287,78 +586,94 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                                 ? 'Active'
                                 : 'Inactive'}
                           </span>
-                          <span className="muted-inline">
+                          <span
+                            className={`agent-avail-indicator ${
+                              agent.is_available ? 'is-online' : 'is-offline'
+                            }`}
+                          >
+                            <span className="avail-dot" />
                             {agent.is_available ? 'Online' : 'Offline'}
                           </span>
                         </div>
-                      </td>
-                      <td>
-                        <strong>{agent.performance.total_deliveries}</strong> done ·{' '}
-                        <span className="muted-inline">
-                          {agent.performance.assigned_active_orders} active
-                        </span>
-                      </td>
-                      <td>
-                        <strong>₹{agent.wallet_balance.toFixed(2)}</strong>
-                      </td>
-                      <td>
-                        {agent.performance.average_rating
-                          ? `★ ${agent.performance.average_rating} (${agent.performance.review_count})`
-                          : 'No reviews'}
-                      </td>
-                      <td>
-                        <div className="row-actions wrap-actions">
-                          <button
-                            type="button"
-                            className="link-action"
-                            onClick={() => {
-                              setSelectedAgentId(agent.id)
-                              setDetailTab('orders')
-                            }}
-                          >
-                            Details
-                          </button>
-                          <button
-                            type="button"
-                            className="link-action"
-                            onClick={() => openEditModal(agent)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="outline-btn small-btn"
-                            onClick={() => handleToggleActive(agent)}
-                          >
-                            {agent.is_active ? 'Deactivate' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            className={agent.is_blocked ? 'primary-btn small-btn' : 'danger-btn'}
-                            onClick={() => handleToggleBlock(agent)}
-                          >
-                            {agent.is_blocked ? 'Unblock' : 'Block'}
-                          </button>
-                          <button
-                            type="button"
-                            className="danger-link"
-                            onClick={() => handleDeleteAgent(agent.id)}
-                          >
-                            Remove
-                          </button>
+                      </div>
+
+                      <div className="agent-mobile-metrics">
+                        <div>
+                          <span>Deliveries</span>
+                          <strong>
+                            {agent.performance.total_deliveries} ({agent.performance.assigned_active_orders}{' '}
+                            active)
+                          </strong>
                         </div>
-                      </td>
-                    </tr>
+                        <div>
+                          <span>Wallet</span>
+                          <strong>₹{agent.wallet_balance.toFixed(2)}</strong>
+                        </div>
+                        <div>
+                          <span>Joined</span>
+                          <strong>{formatDate(agent.joining_date)}</strong>
+                        </div>
+                        <div>
+                          <span>Rating</span>
+                          <strong>
+                            {agent.performance.average_rating
+                              ? `★ ${agent.performance.average_rating}`
+                              : 'No reviews'}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="agent-mobile-actions">
+                        <button
+                          type="button"
+                          className="primary-btn small-btn"
+                          onClick={() => {
+                            setSelectedAgentId(agent.id)
+                            setDetailTab('orders')
+                          }}
+                        >
+                          Manage Details →
+                        </button>
+                        <button
+                          type="button"
+                          className="outline-btn small-btn"
+                          onClick={() => openEditModal(agent)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="outline-btn small-btn"
+                          onClick={() => handleToggleActive(agent)}
+                        >
+                          {agent.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          className={agent.is_blocked ? 'primary-btn small-btn' : 'danger-btn'}
+                          onClick={() => handleToggleBlock(agent)}
+                        >
+                          {agent.is_blocked ? 'Unblock' : 'Block'}
+                        </button>
+                        <button
+                          type="button"
+                          className="danger-link"
+                          onClick={() => handleDeleteAgent(agent)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </article>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                </div>
+              </>
+            )}
+          </section>
+        </>
       ) : (
-        <section className="panel">
-          <div className="panel-header-row">
-            <div>
+        <section className="panel agent-detail-panel">
+          <div className="agent-detail-hero">
+            <div className="agent-detail-hero-left">
               <button
                 type="button"
                 className="outline-btn small-btn"
@@ -367,16 +682,50 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                   setAgentDetail(null)
                 }}
               >
-                ← Back to All Agents
+                ← All Delivery Agents
               </button>
-              <h2 className="agent-detail-heading">{agentDetail.agent.name}</h2>
-              <p className="muted">
-                {agentDetail.agent.phone_number}
-                {agentDetail.agent.vehicle_info ? ` · ${agentDetail.agent.vehicle_info}` : ''} ·
-                Joined {formatDate(agentDetail.agent.joining_date)} · Commission ₹
-                {agentDetail.agent.commission_per_order}/order
-              </p>
+
+              <div className="agent-detail-identity">
+                <span className="agent-avatar agent-avatar-lg" aria-hidden="true">
+                  {getInitials(agentDetail.agent.name)}
+                </span>
+                <div>
+                  <div className="agent-name-row">
+                    <h2 className="agent-detail-title">{agentDetail.agent.name}</h2>
+                    <span
+                      className={`status-pill ${
+                        agentDetail.agent.is_blocked
+                          ? 'blocked-pill'
+                          : agentDetail.agent.is_active
+                            ? 'active-pill'
+                            : ''
+                      }`}
+                    >
+                      {agentDetail.agent.is_blocked
+                        ? 'Blocked'
+                        : agentDetail.agent.is_active
+                          ? 'Active'
+                          : 'Inactive'}
+                    </span>
+                    <span
+                      className={`agent-avail-indicator ${
+                        agentDetail.agent.is_available ? 'is-online' : 'is-offline'
+                      }`}
+                    >
+                      <span className="avail-dot" />
+                      {agentDetail.agent.is_available ? 'Online' : 'Offline'}
+                    </span>
+                  </div>
+                  <p className="muted">
+                    {agentDetail.agent.phone_number}
+                    {agentDetail.agent.vehicle_info ? ` · ${agentDetail.agent.vehicle_info}` : ''} ·
+                    Joined {formatDate(agentDetail.agent.joining_date)} · Commission ₹
+                    {agentDetail.agent.commission_per_order}/order
+                  </p>
+                </div>
+              </div>
             </div>
+
             <div className="row-actions wrap-actions">
               <button
                 type="button"
@@ -394,9 +743,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
               </button>
               <button
                 type="button"
-                className={
-                  agentDetail.agent.is_blocked ? 'primary-btn small-btn' : 'danger-btn'
-                }
+                className={agentDetail.agent.is_blocked ? 'primary-btn small-btn' : 'danger-btn'}
                 onClick={() => handleToggleBlock(agentDetail.agent)}
               >
                 {agentDetail.agent.is_blocked ? 'Unblock' : 'Block'}
@@ -405,7 +752,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
           </div>
 
           {/* Detail Subtabs */}
-          <div className="category-filter-pills" role="tablist" aria-label="Agent detail sections">
+          <div className="category-filter-pills agent-detail-tabs" role="tablist" aria-label="Agent detail sections">
             {[
               { id: 'orders', label: `Agent Orders (${agentDetail.orders.length})` },
               { id: 'wallet', label: `Wallet (₹${agentDetail.agent.wallet_balance.toFixed(0)})` },
@@ -485,7 +832,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                             <div className="row-actions wrap-actions">
                               {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
                                 <select
-                                  className="status-select"
+                                  className="agent-assign-select"
                                   value={order.delivery_agent_id || ''}
                                   onChange={(e) => handleReassignOrder(order.id, e.target.value)}
                                 >
@@ -499,7 +846,7 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                               )}
                               <button
                                 type="button"
-                                className="link-action"
+                                className="agent-action-ghost"
                                 onClick={() =>
                                   setExpandedOrder(expandedOrder?.id === order.id ? null : order)
                                 }
@@ -568,27 +915,36 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
               </div>
 
               <form onSubmit={handleWalletSubmit} className="wallet-adjust-form">
-                <select
-                  value={walletForm.tx_type}
-                  onChange={(e) => setWalletForm({ ...walletForm, tx_type: e.target.value })}
-                >
-                  <option value="ADJUSTMENT">Wallet Adjustment (+/-)</option>
-                  <option value="PAYOUT">Record Payout (-)</option>
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="Amount (₹)"
-                  value={walletForm.amount}
-                  onChange={(e) => setWalletForm({ ...walletForm, amount: e.target.value })}
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Description (e.g. Weekly payout, Bonus)"
-                  value={walletForm.description}
-                  onChange={(e) => setWalletForm({ ...walletForm, description: e.target.value })}
-                />
+                <label>
+                  <span>Entry Type</span>
+                  <select
+                    value={walletForm.tx_type}
+                    onChange={(e) => setWalletForm({ ...walletForm, tx_type: e.target.value })}
+                  >
+                    <option value="ADJUSTMENT">Wallet Adjustment (+/-)</option>
+                    <option value="PAYOUT">Record Payout (-)</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Amount (₹)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 250"
+                    value={walletForm.amount}
+                    onChange={(e) => setWalletForm({ ...walletForm, amount: e.target.value })}
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Description</span>
+                  <input
+                    type="text"
+                    placeholder="Weekly payout, bonus..."
+                    value={walletForm.description}
+                    onChange={(e) => setWalletForm({ ...walletForm, description: e.target.value })}
+                  />
+                </label>
                 <button type="submit" className="primary-btn small-btn">
                   Apply Entry
                 </button>
@@ -616,7 +972,9 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                           </td>
                           <td>
                             <strong style={{ color: tx.amount >= 0 ? '#166534' : '#991b1b' }}>
-                              {tx.amount >= 0 ? `+₹${tx.amount.toFixed(2)}` : `-₹${Math.abs(tx.amount).toFixed(2)}`}
+                              {tx.amount >= 0
+                                ? `+₹${tx.amount.toFixed(2)}`
+                                : `-₹${Math.abs(tx.amount).toFixed(2)}`}
                             </strong>
                           </td>
                           <td>{tx.order_number || '—'}</td>
@@ -665,7 +1023,12 @@ export default function DeliveryAgentsSection({ token, onOrdersChanged }) {
                             <strong>{rev.order_number || `#${rev.order_id}`}</strong>
                           </td>
                           <td>{rev.customer_name}</td>
-                          <td>{'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)} ({rev.rating}/5)</td>
+                          <td>
+                            <span className="agent-rating-pill">
+                              {'★'.repeat(rev.rating)}
+                              {'☆'.repeat(5 - rev.rating)} ({rev.rating}/5)
+                            </span>
+                          </td>
                           <td>{rev.comment}</td>
                           <td>{formatDate(rev.created_at)}</td>
                         </tr>

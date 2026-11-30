@@ -2,9 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QISSA Restaurant — Authentic Mandhi &amp; Grill</title>
+    <script>
+      if (window.location.pathname.startsWith('/agent')) {
+        var fav = document.getElementById('app-favicon');
+        if (fav) fav.setAttribute('href', '/favicon-agent.svg?v=3');
+        document.title = 'QISSA Agent — Delivery Portal';
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -63,6 +63,7 @@ export default function AgentPortal() {
 
   const [portalData, setPortalData] = useState(null)
   const [activeTab, setActiveTab] = useState('today') // 'today' | 'completed' | 'cancelled' | 'wallet' | 'reviews' | 'performance'
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
@@ -84,6 +85,16 @@ export default function AgentPortal() {
       } else {
         setActionError(err.message)
       }
+    }
+  }, [])
+
+  useEffect(() => {
+    const fav = document.getElementById('app-favicon')
+    if (fav) fav.setAttribute('href', '/favicon-agent.svg?v=3')
+    document.title = 'QISSA Agent — Delivery Portal'
+    return () => {
+      if (fav) fav.setAttribute('href', '/favicon.svg?v=3')
+      document.title = 'QISSA Restaurant — Authentic Mandhi & Grill'
     }
   }, [])
 
@@ -229,20 +240,21 @@ export default function AgentPortal() {
     return (
       <main className="auth-page agent-auth-page">
         <section className="auth-card">
-          <div className="auth-top-row">
-            <div className="brand-wordmark">
-              <span className="qissa-logo-mark">QISSA</span>
-              <span className="agent-portal-pill">DELIVERY AGENT</span>
+          <header className="auth-header">
+            <div className="auth-header-top">
+              <div className="agent-brand-block">
+                <span className="qissa-logo">QISSA</span>
+                <span className="agent-portal-pill">AGENT</span>
+              </div>
+              <a href="/" className="link-btn">
+                ← Customer Site
+              </a>
             </div>
-            <a href="/" className="back-link">
-              ← Customer Site
-            </a>
-          </div>
-
-          <h1 className="auth-title">Agent Portal Sign In</h1>
-          <p className="auth-sub">
-            Sign in with your QISSA-registered Indian mobile number (+91).
-          </p>
+            <h1>Agent Portal Sign In</h1>
+            <p className="subtitle">
+              Sign in with your QISSA-registered Indian mobile number (+91).
+            </p>
+          </header>
 
           {authError && (
             <div className="alert error" role="alert">
@@ -255,8 +267,10 @@ export default function AgentPortal() {
               <label htmlFor="agent-phone-input" className="field-label">
                 Registered Agent Mobile Number
               </label>
-              <div className="phone-input-wrap">
-                <span className="country-prefix">IN +91</span>
+              <div className="phone-input-group">
+                <span className="country-prefix" aria-hidden="true">
+                  🇮🇳 +91
+                </span>
                 <input
                   id="agent-phone-input"
                   type="tel"
@@ -271,7 +285,7 @@ export default function AgentPortal() {
                   disabled={loading}
                 />
               </div>
-              <p className="field-hint">
+              <p className="helper-text">
                 Must be registered by QISSA Admin before signing in.
               </p>
               <button type="submit" className="primary-btn full-width" disabled={loading}>
@@ -332,124 +346,183 @@ export default function AgentPortal() {
     )
   }
 
+  const sidebarSections = [
+    { id: 'today', label: "Today's Orders", count: todayOrders.length },
+    { id: 'completed', label: 'Completed Orders', count: completedOrders.length },
+    { id: 'cancelled', label: 'Cancelled Orders', count: cancelledOrders.length },
+    { id: 'wallet', label: 'Agent Wallet', count: null },
+    { id: 'reviews', label: 'Customer Reviews', count: reviews.length },
+    { id: 'performance', label: 'Activity & Performance', count: null },
+  ]
+  const activeSectionTitle =
+    sidebarSections.find((s) => s.id === activeTab)?.label || "Today's Orders"
+
   return (
     <div className="agent-shell">
-      {/* Top Navbar */}
-      <header className="agent-topbar">
-        <div className="agent-topbar-inner">
+      {sidebarOpen && (
+        <div
+          className="agent-sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar Navigation (Mobile Drawer -> Desktop Fixed Sidebar) */}
+      <aside
+        className={`agent-sidebar ${sidebarOpen ? 'open' : ''}`}
+        aria-label="Agent portal navigation"
+      >
+        <div className="agent-sidebar-head">
           <div className="agent-brand-block">
-            <span className="qissa-logo-mark">QISSA</span>
-            <span className="agent-portal-pill">AGENT PORTAL</span>
+            <span className="qissa-logo">QISSA</span>
+            <span className="agent-portal-pill">AGENT</span>
           </div>
-
-          <div className="agent-topbar-right">
-            <button
-              type="button"
-              className={`availability-toggle-btn ${agent.is_available ? 'online' : 'offline'}`}
-              onClick={handleToggleAvailability}
-              disabled={togglingAvailability || agent.is_blocked || !agent.is_active}
-            >
-              <span className="availability-dot" />
-              {agent.is_available ? 'Available (Online)' : 'Offline'}
-            </button>
-            <button
-              type="button"
-              className="outline-btn small-btn"
-              onClick={() => loadPortal(token)}
-            >
-              Refresh
-            </button>
-            <button type="button" className="outline-btn small-btn" onClick={handleLogout}>
-              Sign Out
-            </button>
-          </div>
+          <button
+            type="button"
+            className="agent-sidebar-close"
+            aria-label="Close sidebar"
+            onClick={() => setSidebarOpen(false)}
+          >
+            ✕
+          </button>
         </div>
-      </header>
 
-      <main className="agent-main">
-        {actionError && (
-          <div className="alert error" role="alert">
-            {actionError}
-          </div>
-        )}
-        {actionSuccess && (
-          <div className="alert success" role="status">
-            {actionSuccess}
-          </div>
-        )}
+        <div className="agent-sidebar-profile">
+          <strong className="agent-sidebar-name">{agent.name}</strong>
+          <span className="agent-muted-sm">{agent.phone_number}</span>
+          <span className={`agent-avail-chip ${agent.is_available ? 'online' : 'offline'}`}>
+            <span className="availability-dot" />
+            {agent.is_available ? 'Online' : 'Offline'}
+          </span>
+        </div>
 
-        {/* A. Agent Dashboard Summary */}
-        <section className="agent-hero-panel">
-          <div className="agent-profile-row">
-            <div>
-              <p className="agent-eyebrow">Delivery Partner Dashboard</p>
-              <h1 className="agent-name-title">{agent.name}</h1>
-              <div className="agent-profile-meta">
-                <span>Phone: {agent.phone_number}</span>
-                {agent.vehicle_info && <span>· Vehicle: {agent.vehicle_info}</span>}
-                <span>· Joined: {formatDate(agent.joined_at)}</span>
-                <span>· Commission: ₹{Number(agent.commission_per_order || 0).toFixed(2)}/delivery</span>
-              </div>
-            </div>
-
-            <div className="agent-status-badges">
-              <span className={`agent-state-pill ${agent.is_available ? 'online' : 'offline'}`}>
-                {agent.is_available ? 'Available for Delivery' : 'Currently Offline'}
-              </span>
-              {(!agent.is_active || agent.is_blocked) && (
-                <span className="agent-state-pill blocked">
-                  {agent.is_blocked ? 'Blocked by Admin' : 'Inactive Account'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="agent-kpi-grid">
-            <div className="agent-kpi-card">
-              <span className="agent-kpi-label">Today&apos;s Assigned Orders</span>
-              <strong className="agent-kpi-value">{perf?.today_assigned_orders ?? 0}</strong>
-            </div>
-            <div className="agent-kpi-card">
-              <span className="agent-kpi-label">Today&apos;s Completed</span>
-              <strong className="agent-kpi-value">{perf?.today_completed_orders ?? 0}</strong>
-            </div>
-            <div className="agent-kpi-card">
-              <span className="agent-kpi-label">Wallet Balance</span>
-              <strong className="agent-kpi-value">
-                ₹{Number(agent.wallet_balance || 0).toFixed(2)}
-              </strong>
-            </div>
-            <div className="agent-kpi-card">
-              <span className="agent-kpi-label">Average Rating</span>
-              <strong className="agent-kpi-value">
-                {perf?.average_rating != null ? `${perf.average_rating} ★` : 'No ratings'}
-              </strong>
-            </div>
-          </div>
-        </section>
-
-        {/* Section Tabs */}
-        <nav className="agent-tabs-bar" role="tablist" aria-label="Agent portal sections">
-          {[
-            { id: 'today', label: `Today's Orders (${todayOrders.length})` },
-            { id: 'completed', label: `Completed (${completedOrders.length})` },
-            { id: 'cancelled', label: `Cancelled (${cancelledOrders.length})` },
-            { id: 'wallet', label: 'Agent Wallet' },
-            { id: 'reviews', label: `Customer Reviews (${reviews.length})` },
-            { id: 'performance', label: 'Activity & Performance' },
-          ].map((tab) => (
+        <div className="agent-sidebar-label">Navigation</div>
+        <nav className="agent-sidebar-nav" role="tablist" aria-label="Agent sections">
+          {sidebarSections.map((sec) => (
             <button
-              key={tab.id}
+              key={sec.id}
               type="button"
               role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`category-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              aria-selected={activeTab === sec.id}
+              className={`agent-sidebar-btn ${activeTab === sec.id ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab(sec.id)
+                setSidebarOpen(false)
+              }}
             >
-              {tab.label}
+              <span>{sec.label}</span>
+              {sec.count !== null && <span className="agent-sidebar-count">{sec.count}</span>}
             </button>
           ))}
         </nav>
+
+        <div className="agent-sidebar-footer">
+          <button type="button" className="outline-btn small-btn full-width" onClick={handleLogout}>
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      <div className="agent-content-wrap">
+        {/* Top Navbar */}
+        <header className="agent-topbar">
+          <div className="agent-topbar-inner">
+            <div className="agent-topbar-left">
+              <button
+                type="button"
+                className="agent-sidebar-toggle"
+                aria-label="Open navigation menu"
+                onClick={() => setSidebarOpen(true)}
+              >
+                ☰
+              </button>
+              <h2 className="agent-topbar-title">{activeSectionTitle}</h2>
+            </div>
+
+            <div className="agent-topbar-right">
+              <button
+                type="button"
+                className={`availability-toggle-btn ${agent.is_available ? 'online' : 'offline'}`}
+                onClick={handleToggleAvailability}
+                disabled={togglingAvailability || agent.is_blocked || !agent.is_active}
+              >
+                <span className="availability-dot" />
+                {agent.is_available ? 'Available (Online)' : 'Offline'}
+              </button>
+              <button
+                type="button"
+                className="outline-btn small-btn"
+                onClick={() => loadPortal(token)}
+              >
+                Refresh
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="agent-main">
+          {actionError && (
+            <div className="alert error" role="alert">
+              {actionError}
+            </div>
+          )}
+          {actionSuccess && (
+            <div className="alert success" role="status">
+              {actionSuccess}
+            </div>
+          )}
+
+          {/* A. Agent Dashboard Summary */}
+          <section className="agent-hero-panel">
+            <div className="agent-profile-row">
+              <div>
+                <p className="agent-eyebrow">Delivery Partner Dashboard</p>
+                <h1 className="agent-name-title">{agent.name}</h1>
+                <div className="agent-profile-meta">
+                  <span>Phone: {agent.phone_number}</span>
+                  {agent.vehicle_info && <span>· Vehicle: {agent.vehicle_info}</span>}
+                  <span>· Joined: {formatDate(agent.joining_date)}</span>
+                  <span>
+                    · Commission: ₹{Number(agent.commission_per_order || 0).toFixed(2)}/delivery
+                  </span>
+                </div>
+              </div>
+
+              <div className="agent-status-badges">
+                <span className={`agent-state-pill ${agent.is_available ? 'online' : 'offline'}`}>
+                  {agent.is_available ? 'Available for Delivery' : 'Currently Offline'}
+                </span>
+                {(!agent.is_active || agent.is_blocked) && (
+                  <span className="agent-state-pill blocked">
+                    {agent.is_blocked ? 'Blocked by Admin' : 'Inactive Account'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="agent-kpi-grid">
+              <div className="agent-kpi-card">
+                <span className="agent-kpi-label">Today&apos;s Assigned Orders</span>
+                <strong className="agent-kpi-value">{perf?.today_assigned_orders ?? 0}</strong>
+              </div>
+              <div className="agent-kpi-card">
+                <span className="agent-kpi-label">Today&apos;s Completed</span>
+                <strong className="agent-kpi-value">{perf?.today_completed_orders ?? 0}</strong>
+              </div>
+              <div className="agent-kpi-card">
+                <span className="agent-kpi-label">Wallet Balance</span>
+                <strong className="agent-kpi-value">
+                  ₹{Number(agent.wallet_balance || 0).toFixed(2)}
+                </strong>
+              </div>
+              <div className="agent-kpi-card">
+                <span className="agent-kpi-label">Average Rating</span>
+                <strong className="agent-kpi-value">
+                  {perf?.average_rating != null ? `${perf.average_rating} ★` : 'No ratings'}
+                </strong>
+              </div>
+            </div>
+          </section>
 
         {/* B & C. Today's Orders + Update Status (On the Way -> Delivered) */}
         {activeTab === 'today' && (
@@ -589,47 +662,78 @@ export default function AgentPortal() {
                 <p>No completed deliveries yet.</p>
               </div>
             ) : (
-              <div className="agent-table-wrap">
-                <table className="agent-table">
-                  <thead>
-                    <tr>
-                      <th>Order ID</th>
-                      <th>Customer Details</th>
-                      <th>Items</th>
-                      <th>Delivered Date &amp; Time</th>
-                      <th>Order Total</th>
-                      <th>Delivery Earning</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {completedOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <strong>{order.order_number}</strong>
-                          <div className="agent-muted-sm">#{order.id}</div>
-                        </td>
-                        <td>
-                          <div>{order.customer_name}</div>
-                          <div className="agent-muted-sm">{order.customer_phone}</div>
-                          <div className="agent-muted-sm">{order.delivery_address}</div>
-                        </td>
-                        <td>
-                          {(order.items || [])
-                            .map((i) => `${i.quantity}× ${i.dish_name}`)
-                            .join(', ') || '—'}
-                        </td>
-                        <td>{formatDateTime(order.delivered_at || order.created_at)}</td>
-                        <td>₹{Number(order.total_amount || 0).toFixed(2)}</td>
-                        <td>
-                          <strong className="earning-positive">
-                            +₹{Number(order.delivery_earning || agent.commission_per_order || 0).toFixed(2)}
-                          </strong>
-                        </td>
+              <>
+                <div className="agent-table-wrap agent-desktop-only">
+                  <table className="agent-table">
+                    <thead>
+                      <tr>
+                        <th>Order ID</th>
+                        <th>Customer Details</th>
+                        <th>Items</th>
+                        <th>Delivered Date &amp; Time</th>
+                        <th>Order Total</th>
+                        <th>Delivery Earning</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {completedOrders.map((order) => (
+                        <tr key={order.id}>
+                          <td>
+                            <strong>{order.order_number}</strong>
+                            <div className="agent-muted-sm">#{order.id}</div>
+                          </td>
+                          <td>
+                            <div>{order.customer_name}</div>
+                            <div className="agent-muted-sm">{order.customer_phone}</div>
+                            <div className="agent-muted-sm">{order.delivery_address}</div>
+                          </td>
+                          <td>
+                            {(order.items || [])
+                              .map((i) => `${i.quantity}× ${i.dish_name}`)
+                              .join(', ') || '—'}
+                          </td>
+                          <td>{formatDateTime(order.delivered_at || order.created_at)}</td>
+                          <td>₹{Number(order.total_amount || 0).toFixed(2)}</td>
+                          <td>
+                            <strong className="earning-positive">
+                              +₹{Number(order.delivery_earning || agent.commission_per_order || 0).toFixed(2)}
+                            </strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="agent-mobile-list">
+                  {completedOrders.map((order) => (
+                    <article key={order.id} className="agent-mobile-row-card">
+                      <div className="agent-mobile-row-top">
+                        <div>
+                          <strong>{order.order_number}</strong>
+                          <div className="agent-muted-sm">
+                            {formatDateTime(order.delivered_at || order.created_at)}
+                          </div>
+                        </div>
+                        <strong className="earning-positive">
+                          +₹{Number(order.delivery_earning || agent.commission_per_order || 0).toFixed(2)}
+                        </strong>
+                      </div>
+                      <p className="agent-mobile-line">
+                        <strong>Customer:</strong> {order.customer_name} ({order.customer_phone})
+                      </p>
+                      <p className="agent-mobile-line">
+                        <strong>Address:</strong> {order.delivery_address}
+                      </p>
+                      <p className="agent-mobile-line">
+                        <strong>Items:</strong>{' '}
+                        {(order.items || []).map((i) => `${i.quantity}× ${i.dish_name}`).join(', ') ||
+                          '—'}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </section>
         )}
@@ -645,39 +749,66 @@ export default function AgentPortal() {
                 <p>No cancelled orders recorded.</p>
               </div>
             ) : (
-              <div className="agent-table-wrap">
-                <table className="agent-table">
-                  <thead>
-                    <tr>
-                      <th>Order ID</th>
-                      <th>Customer</th>
-                      <th>Cancellation Date</th>
-                      <th>Cancelled By</th>
-                      <th>Cancellation Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cancelledOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <strong>{order.order_number}</strong>
-                        </td>
-                        <td>
-                          <div>{order.customer_name}</div>
-                          <div className="agent-muted-sm">{order.customer_phone}</div>
-                        </td>
-                        <td>{formatDateTime(order.cancelled_at || order.created_at)}</td>
-                        <td>
-                          <span className="order-status-tag status-cancelled">
-                            {order.cancelled_by || 'ADMIN'}
-                          </span>
-                        </td>
-                        <td>{order.cancellation_reason || 'No cancellation reason provided'}</td>
+              <>
+                <div className="agent-table-wrap agent-desktop-only">
+                  <table className="agent-table">
+                    <thead>
+                      <tr>
+                        <th>Order ID</th>
+                        <th>Customer</th>
+                        <th>Cancellation Date</th>
+                        <th>Cancelled By</th>
+                        <th>Cancellation Reason</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {cancelledOrders.map((order) => (
+                        <tr key={order.id}>
+                          <td>
+                            <strong>{order.order_number}</strong>
+                          </td>
+                          <td>
+                            <div>{order.customer_name}</div>
+                            <div className="agent-muted-sm">{order.customer_phone}</div>
+                          </td>
+                          <td>{formatDateTime(order.cancelled_at || order.created_at)}</td>
+                          <td>
+                            <span className="order-status-tag status-cancelled">
+                              {order.cancelled_by || 'ADMIN'}
+                            </span>
+                          </td>
+                          <td>{order.cancellation_reason || 'No cancellation reason provided'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="agent-mobile-list">
+                  {cancelledOrders.map((order) => (
+                    <article key={order.id} className="agent-mobile-row-card">
+                      <div className="agent-mobile-row-top">
+                        <div>
+                          <strong>{order.order_number}</strong>
+                          <div className="agent-muted-sm">
+                            {formatDateTime(order.cancelled_at || order.created_at)}
+                          </div>
+                        </div>
+                        <span className="order-status-tag status-cancelled">
+                          {order.cancelled_by || 'ADMIN'}
+                        </span>
+                      </div>
+                      <p className="agent-mobile-line">
+                        <strong>Customer:</strong> {order.customer_name} ({order.customer_phone})
+                      </p>
+                      <p className="agent-mobile-line">
+                        <strong>Reason:</strong>{' '}
+                        {order.cancellation_reason || 'No cancellation reason provided'}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </section>
         )}
@@ -785,38 +916,60 @@ export default function AgentPortal() {
             {transactions.length === 0 ? (
               <p className="agent-muted">No wallet transactions recorded yet.</p>
             ) : (
-              <div className="agent-table-wrap">
-                <table className="agent-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Type</th>
-                      <th>Order</th>
-                      <th>Description</th>
-                      <th>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {transactions.map((tx) => (
-                      <tr key={tx.id}>
-                        <td>{formatDateTime(tx.created_at)}</td>
-                        <td>
-                          <span className="order-status-tag">{tx.tx_type}</span>
-                        </td>
-                        <td>{tx.order_number || '—'}</td>
-                        <td>{tx.description || '—'}</td>
-                        <td>
-                          <strong className={tx.amount >= 0 ? 'earning-positive' : ''}>
-                            {tx.amount >= 0
-                              ? `+₹${Number(tx.amount).toFixed(2)}`
-                              : `-₹${Math.abs(Number(tx.amount)).toFixed(2)}`}
-                          </strong>
-                        </td>
+              <>
+                <div className="agent-table-wrap agent-desktop-only">
+                  <table className="agent-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Order</th>
+                        <th>Description</th>
+                        <th>Amount</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {transactions.map((tx) => (
+                        <tr key={tx.id}>
+                          <td>{formatDateTime(tx.created_at)}</td>
+                          <td>
+                            <span className="order-status-tag">{tx.tx_type}</span>
+                          </td>
+                          <td>{tx.order_number || '—'}</td>
+                          <td>{tx.description || '—'}</td>
+                          <td>
+                            <strong className={tx.amount >= 0 ? 'earning-positive' : ''}>
+                              {tx.amount >= 0
+                                ? `+₹${Number(tx.amount).toFixed(2)}`
+                                : `-₹${Math.abs(Number(tx.amount)).toFixed(2)}`}
+                            </strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="agent-mobile-list">
+                  {transactions.map((tx) => (
+                    <article key={tx.id} className="agent-mobile-row-card">
+                      <div className="agent-mobile-row-top">
+                        <span className="order-status-tag">{tx.tx_type}</span>
+                        <strong className={tx.amount >= 0 ? 'earning-positive' : ''}>
+                          {tx.amount >= 0
+                            ? `+₹${Number(tx.amount).toFixed(2)}`
+                            : `-₹${Math.abs(Number(tx.amount)).toFixed(2)}`}
+                        </strong>
+                      </div>
+                      <p className="agent-mobile-line">
+                        {tx.order_number ? `Order ${tx.order_number} · ` : ''}
+                        {tx.description || 'Wallet entry'}
+                      </p>
+                      <span className="agent-muted-sm">{formatDateTime(tx.created_at)}</span>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
           </section>
         )}
@@ -867,89 +1020,99 @@ export default function AgentPortal() {
         )}
 
         {/* H. Agent Activity & Performance */}
-        {activeTab === 'performance' && (
-          <section className="agent-section-card">
-            <h2>Agent Activity &amp; Performance</h2>
-            <p className="agent-muted">
-              Complete activity summary since your joining date at QISSA.
-            </p>
+        {activeTab === 'performance' && (() => {
+          const dayLabel = (n) => `${n} ${n === 1 ? 'day' : 'days'}`
+          const performanceRows = [
+            {
+              field: 'Joining Date',
+              desc: 'Date the agent joined QISSA',
+              value: formatDate(perf?.joining_date),
+            },
+            {
+              field: 'Total Joined Days',
+              desc: 'Days since joining',
+              value: dayLabel(perf?.total_joined_days ?? 0),
+            },
+            {
+              field: 'Active Days',
+              desc: 'Days the agent worked',
+              value: dayLabel(perf?.active_days ?? 0),
+            },
+            {
+              field: 'Inactive Days',
+              desc: 'Days the agent did not work',
+              value: dayLabel(perf?.inactive_days ?? 0),
+            },
+            {
+              field: 'Last Active Date',
+              desc: 'Last working date',
+              value: formatDate(perf?.last_active_date),
+            },
+            {
+              field: 'Total Deliveries',
+              desc: 'All completed deliveries',
+              value: String(perf?.total_deliveries ?? 0),
+            },
+            {
+              field: 'Total Cancelled Orders',
+              desc: 'Cancelled assigned orders',
+              value: String(perf?.total_cancelled ?? 0),
+            },
+            {
+              field: 'Average Rating',
+              desc: 'Average customer rating',
+              value:
+                perf?.average_rating != null
+                  ? `${perf.average_rating} / 5 (${perf.review_count} reviews)`
+                  : 'No ratings yet',
+            },
+          ]
+          return (
+            <section className="agent-section-card">
+              <h2>Agent Activity &amp; Performance</h2>
+              <p className="agent-muted">
+                Complete activity summary since your joining date at QISSA.
+              </p>
 
-            <div className="agent-table-wrap">
-              <table className="agent-table">
-                <thead>
-                  <tr>
-                    <th>Field</th>
-                    <th>Description</th>
-                    <th>Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <strong>Joining Date</strong>
-                    </td>
-                    <td>Date the agent joined QISSA</td>
-                    <td>{formatDate(perf?.joining_date)}</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Total Joined Days</strong>
-                    </td>
-                    <td>Days since joining</td>
-                    <td>{perf?.total_joined_days ?? 0} days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Active Days</strong>
-                    </td>
-                    <td>Days the agent worked</td>
-                    <td>{perf?.active_days ?? 0} days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Inactive Days</strong>
-                    </td>
-                    <td>Days the agent did not work</td>
-                    <td>{perf?.inactive_days ?? 0} days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Last Active Date</strong>
-                    </td>
-                    <td>Last working date</td>
-                    <td>{formatDate(perf?.last_active_date)}</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Total Deliveries</strong>
-                    </td>
-                    <td>All completed deliveries</td>
-                    <td>{perf?.total_deliveries ?? 0}</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Total Cancelled Orders</strong>
-                    </td>
-                    <td>Cancelled assigned orders</td>
-                    <td>{perf?.total_cancelled ?? 0}</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <strong>Average Rating</strong>
-                    </td>
-                    <td>Average customer rating</td>
-                    <td>
-                      {perf?.average_rating != null
-                        ? `${perf.average_rating} / 5 (${perf.review_count} reviews)`
-                        : 'No ratings yet'}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-      </main>
+              <div className="agent-table-wrap agent-desktop-only">
+                <table className="agent-table">
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Description</th>
+                      <th>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {performanceRows.map((row) => (
+                      <tr key={row.field}>
+                        <td>
+                          <strong>{row.field}</strong>
+                        </td>
+                        <td>{row.desc}</td>
+                        <td>
+                          <strong>{row.value}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="agent-perf-cards">
+                {performanceRows.map((row) => (
+                  <article key={row.field} className="agent-perf-card">
+                    <span className="agent-perf-field">{row.field}</span>
+                    <strong className="agent-perf-val">{row.value}</strong>
+                    <span className="agent-muted-sm">{row.desc}</span>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )
+        })()}
+        </main>
+      </div>
     </div>
   )
 }
