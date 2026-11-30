@@ -1,0 +1,25 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node dependencies & production builds
+node_modules/
+dist/
+.vite/
+
+# Local runtime databases & logs
+*.db
+*.sqlite3
+*.log
+
+# Environment & IDE files
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

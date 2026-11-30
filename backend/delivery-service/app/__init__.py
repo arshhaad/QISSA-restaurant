@@ -1,0 +1,1 @@
+"""QISSA Delivery Service package."""

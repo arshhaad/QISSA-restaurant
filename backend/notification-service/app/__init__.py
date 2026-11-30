@@ -1,0 +1,1 @@
+"""QISSA Restaurant Notification Service."""

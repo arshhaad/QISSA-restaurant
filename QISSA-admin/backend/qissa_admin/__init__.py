@@ -1,0 +1,1 @@
+"""QISSA Admin Django project."""
