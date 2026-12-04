@@ -1,0 +1,90 @@
+{
+  "id": null,
+  "uid": "qissa-microservices-overview",
+  "title": "QISSA Restaurant — Microservices & Redis Overview",
+  "tags": ["qissa", "microservices", "redis"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Services Up",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(up{job=~\"qissa-.*\"})",
+          "legendFormat": "Up"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Redis Menu Cache Hits",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "qissa_menu_cache_hits_total",
+          "legendFormat": "Hits"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Redis Menu Cache Misses",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "qissa_menu_cache_misses_total",
+          "legendFormat": "Misses"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Total HTTP Errors (4xx/5xx)",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(qissa_http_errors_total) or vector(0)",
+          "legendFormat": "Errors"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HTTP Request Rate by Service (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(qissa_http_requests_total[1m])) by (service)",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Average Request Latency by Service (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(qissa_http_request_duration_ms_sum[1m])) by (service) / sum(rate(qissa_http_request_duration_ms_count[1m])) by (service)",
+          "legendFormat": "{{service}} (ms)"
+        }
+      ]
+    }
+  ]
+}
