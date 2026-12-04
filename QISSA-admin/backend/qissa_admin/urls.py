@@ -2,6 +2,7 @@
 
 from django.contrib import admin
 from django.contrib.auth import authenticate
+from django.db import connection
 from django.urls import include, path
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -52,7 +53,17 @@ def admin_me(request):
     )
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def health_check(request):
+    """Service and database liveness check for QISSA Admin backend."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+    return Response({"status": "ok", "service": "qissa-admin-backend"})
+
+
 urlpatterns = [
+    path("health/", health_check),
     path("QISSA/", admin.site.urls),
     path("api/admin/login/", admin_login),
     path("api/admin/me/", admin_me),

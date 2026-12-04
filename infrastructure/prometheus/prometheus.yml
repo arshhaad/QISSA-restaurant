@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: qissa-api-gateway
+    static_configs:
+      - targets: ["api-gateway:8000"]
+
+  - job_name: qissa-menu-service
+    static_configs:
+      - targets: ["menu-service:8003"]
+
+  - job_name: qissa-order-service
+    static_configs:
+      - targets: ["order-service:8004"]
+
+  - job_name: qissa-notification-service
+    static_configs:
+      - targets: ["notification-service:8007"]
+
+  - job_name: qissa-delivery-service
+    static_configs:
+      - targets: ["delivery-service:8008"]

@@ -5,6 +5,7 @@ import json
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, selectinload
 
+from app import cache
 from app.models import Category, Dish, DishReview
 from app.schemas import (
     CategoryCreate,
@@ -46,6 +47,11 @@ def _normalize_images(images: list[str] | None, image_url: str | None) -> tuple[
 
 def list_categories(veg: bool | None, db: Session) -> list[CategoryOut]:
     """List all menu categories with their dishes and review summaries."""
+    cache_key = f"menu:categories:{'all' if veg is None else str(veg).lower()}"
+    cached = cache.get_cached_json(cache_key)
+    if cached is not None:
+        return [CategoryOut.model_validate(item) for item in cached]
+
     categories = (
         db.query(Category)
         .options(selectinload(Category.dishes).selectinload(Dish.reviews))
@@ -53,19 +59,22 @@ def list_categories(veg: bool | None, db: Session) -> list[CategoryOut]:
         .all()
     )
     if veg is None:
-        return [CategoryOut.model_validate(cat) for cat in categories]
+        result = [CategoryOut.model_validate(cat) for cat in categories]
+    else:
+        result = [
+            CategoryOut(
+                id=cat.id,
+                name=cat.name,
+                description=cat.description,
+                image_url=cat.image_url,
+                images=cat.images,
+                dishes=[DishOut.model_validate(d) for d in cat.dishes if d.is_veg is veg],
+            )
+            for cat in categories
+        ]
 
-    return [
-        CategoryOut(
-            id=cat.id,
-            name=cat.name,
-            description=cat.description,
-            image_url=cat.image_url,
-            images=cat.images,
-            dishes=[DishOut.model_validate(d) for d in cat.dishes if d.is_veg is veg],
-        )
-        for cat in categories
-    ]
+    cache.set_cached_json(cache_key, [item.model_dump(mode="json") for item in result])
+    return result
 
 
 def create_category(payload: CategoryCreate, db: Session) -> CategoryOut:
@@ -90,6 +99,7 @@ def create_category(payload: CategoryCreate, db: Session) -> CategoryOut:
     db.add(category)
     db.commit()
     db.refresh(category)
+    cache.invalidate_menu_cache()
     return CategoryOut.model_validate(category)
 
 
@@ -118,6 +128,7 @@ def update_category(category_id: int, payload: CategoryUpdate, db: Session) -> C
 
     db.commit()
     db.refresh(category)
+    cache.invalidate_menu_cache()
     return CategoryOut.model_validate(category)
 
 
@@ -126,16 +137,24 @@ def delete_category(category_id: int, db: Session) -> None:
     category = _get_category_or_404(category_id, db)
     db.delete(category)
     db.commit()
+    cache.invalidate_menu_cache()
 
 
 def list_dishes(category_id: int | None, veg: bool | None, db: Session) -> list[DishOut]:
     """List dishes, optionally filtered by category or veg/non-veg."""
+    cache_key = f"menu:dishes:{category_id if category_id is not None else 'all'}:{'all' if veg is None else str(veg).lower()}"
+    cached = cache.get_cached_json(cache_key)
+    if cached is not None:
+        return [DishOut.model_validate(item) for item in cached]
+
     query = db.query(Dish).options(selectinload(Dish.reviews))
     if category_id is not None:
         query = query.filter(Dish.category_id == category_id)
     if veg is not None:
         query = query.filter(Dish.is_veg.is_(veg))
-    return [DishOut.model_validate(d) for d in query.order_by(Dish.id).all()]
+    result = [DishOut.model_validate(d) for d in query.order_by(Dish.id).all()]
+    cache.set_cached_json(cache_key, [item.model_dump(mode="json") for item in result])
+    return result
 
 
 def create_dish(payload: DishCreate, db: Session) -> DishOut:
@@ -157,6 +176,7 @@ def create_dish(payload: DishCreate, db: Session) -> DishOut:
     db.add(dish)
     db.commit()
     db.refresh(dish)
+    cache.invalidate_menu_cache()
     return DishOut.model_validate(dish)
 
 
@@ -180,6 +200,7 @@ def update_dish(dish_id: int, payload: DishUpdate, db: Session) -> DishOut:
 
     db.commit()
     db.refresh(dish)
+    cache.invalidate_menu_cache()
     return DishOut.model_validate(dish)
 
 
@@ -188,6 +209,7 @@ def delete_dish(dish_id: int, db: Session) -> None:
     dish = _get_dish_or_404(dish_id, db)
     db.delete(dish)
     db.commit()
+    cache.invalidate_menu_cache()
 
 
 def list_dish_reviews(dish_id: int, db: Session) -> list[DishReviewOut]:
@@ -215,4 +237,5 @@ def create_dish_review(dish_id: int, payload: DishReviewCreate, db: Session) -> 
     db.add(review)
     db.commit()
     db.refresh(review)
+    cache.invalidate_menu_cache()
     return DishReviewOut.model_validate(review)

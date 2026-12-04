@@ -1,5 +1,30 @@
 # Docker Compose configuration for QISSA Restaurant microservices, admin portal, and frontends
 services:
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
   auth-service:
     build: ./backend/auth-service
     ports:
@@ -18,6 +43,11 @@ services:
     build: ./backend/menu-service
     ports:
       - "8003:8003"
+    environment:
+      - MENU_REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
     volumes:
       - menu_data:/app
 
@@ -28,8 +58,12 @@ services:
     environment:
       - ORDER_NOTIFICATION_SERVICE_URL=http://notification-service:8007
       - ORDER_DELIVERY_SERVICE_URL=http://delivery-service:8008
+      - ORDER_RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     depends_on:
-      - notification-service
+      rabbitmq:
+        condition: service_healthy
+      notification-service:
+        condition: service_started
     volumes:
       - order_data:/app
 
@@ -44,6 +78,11 @@ services:
     build: ./backend/notification-service
     ports:
       - "8007:8007"
+    environment:
+      - NOTIF_RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     volumes:
       - notification_data:/app
 
@@ -53,6 +92,10 @@ services:
       - "8008:8008"
     environment:
       - DELIVERY_ORDER_SERVICE_URL=http://order-service:8004
+      - DELIVERY_RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     volumes:
       - delivery_data:/app
 
@@ -112,7 +155,22 @@ services:
     depends_on:
       - qissa-admin-backend
 
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - api-gateway
+      - menu-service
+      - order-service
+      - notification-service
+      - delivery-service
+
 volumes:
+  rabbitmq_data:
+  redis_data:
   auth_data:
   user_data:
   menu_data:

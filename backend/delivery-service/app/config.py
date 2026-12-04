@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     app_name: str = "QISSA Delivery Service"
     database_url: str = "sqlite:///./delivery.db"
     order_service_url: str = "http://127.0.0.1:8004"
+    rabbitmq_url: str = "amqp://guest:guest@127.0.0.1:5672/"
+    rabbitmq_enabled: bool = True
+    rabbitmq_exchange: str = "qissa.events"
     default_commission_per_order: float = 40.0
     otp_expire_minutes: int = 5
     dev_return_otp: bool = True

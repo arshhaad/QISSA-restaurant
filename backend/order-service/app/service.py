@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.config import settings
+from app.events import publish_order_event_sync
 from app.models import Order, OrderItem, OrderStatus
 from app.schemas import OrderAssignIn, OrderCreateIn, OrderOut, OrderStatusUpdateIn
 
@@ -56,20 +57,32 @@ def _post_notification(payload: dict) -> None:
     res.raise_for_status()
 
 
-def emit_notification(order: Order) -> None:
-    """Best-effort notification dispatch to notification-service with bounded retries."""
+def _build_notification_payload(order: Order) -> dict:
+    """Build standard notification + order event payload."""
     title, suffix = STATUS_MESSAGES.get(
         order.status,
         ("Order Updated", f"status updated to {order.status}."),
     )
-    payload = {
+    return {
         "customer_phone": order.customer_phone,
         "order_id": order.id,
         "order_number": order.order_number,
         "status": str(order.status),
         "title": title,
         "message": f"Your order {order.order_number} {suffix}",
+        "agent_id": order.delivery_agent_id,
     }
+
+
+def emit_notification(order: Order, routing_key: str | None = None) -> None:
+    """Publish order event to RabbitMQ, falling back to HTTP notification-service."""
+    payload = _build_notification_payload(order)
+    event_key = routing_key or (
+        "order.delivered" if order.status == OrderStatus.DELIVERED else "order.status_updated"
+    )
+    if publish_order_event_sync(event_key, payload):
+        return
+
     try:
         _post_notification(payload)
     except httpx.HTTPError:
@@ -106,7 +119,7 @@ def create_order(payload: OrderCreateIn, db: Session) -> OrderOut:
 
     db.commit()
     db.refresh(order)
-    emit_notification(order)
+    emit_notification(order, routing_key="order.created")
     return OrderOut.model_validate(order)
 
 
@@ -193,6 +206,12 @@ def update_order_status(order_id: int, payload: OrderStatusUpdateIn, db: Session
     order.status = payload.status
     if payload.status == OrderStatus.DELIVERED:
         order.delivered_at = _utcnow()
+        event_payload = _build_notification_payload(order)
+        if publish_order_event_sync("order.delivered", event_payload):
+            db.commit()
+            db.refresh(order)
+            return OrderOut.model_validate(order)
+
         earning = _emit_delivery_commission(order)
         if earning > 0:
             order.delivery_earning = earning

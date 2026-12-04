@@ -187,3 +187,46 @@ def test_agent_portal_otp_deliver_and_customer_review(client: TestClient, monkey
         },
     )
     assert dup_review.status_code == 409
+
+
+def test_rabbitmq_delivered_event_consumer_credits_commission_idempotently(monkeypatch):
+    import json
+    from app import consumer
+    from app.schemas import AgentCreateIn
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(consumer, "SessionLocal", TestingSessionLocal)
+
+    db = TestingSessionLocal()
+    try:
+        created = service.create_agent(
+            AgentCreateIn(
+                name="Zaid",
+                phone_number="9876501234",
+                commission_per_order=45.0,
+            ),
+            db,
+        )
+        agent_id = created.id
+    finally:
+        db.close()
+
+    raw_event = json.dumps(
+        {
+            "agent_id": agent_id,
+            "order_id": 501,
+            "order_number": "QIS-1501",
+            "status": "DELIVERED",
+        }
+    ).encode("utf-8")
+
+    first = consumer.process_delivered_event(raw_event)
+    second = consumer.process_delivered_event(raw_event)
+    assert first == {"credited": True, "earning": 45.0}
+    assert second == {"credited": False, "earning": 45.0}

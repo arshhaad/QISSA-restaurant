@@ -186,3 +186,50 @@ def test_agent_assignment_cancellation_reason_and_filter(client: TestClient):
     assert cancel_res.json()["cancelled_by"] == "CUSTOMER"
     assert cancel_res.json()["cancellation_reason"] == "Changed mind"
     assert cancel_res.json()["cancelled_at"] is not None
+
+
+def test_order_events_published_via_rabbitmq(client: TestClient, monkeypatch):
+    from app import service
+
+    published: list[tuple[str, dict]] = []
+
+    def fake_publish(routing_key: str, payload: dict) -> bool:
+        published.append((routing_key, payload))
+        return True
+
+    def fail_http(*args, **kwargs):
+        raise AssertionError("HTTP fallback should not be called when RabbitMQ publish succeeds")
+
+    monkeypatch.setattr(service, "publish_order_event_sync", fake_publish)
+    monkeypatch.setattr(service.httpx, "post", fail_http)
+
+    res = client.post(
+        "/orders",
+        json={
+            "customer_phone": "+919876543210",
+            "customer_name": "Arsh",
+            "delivery_address": "Kochi",
+            "items": [{"dish_name": "Chicken Mandhi", "is_veg": False, "unit_price": 240, "quantity": 1}],
+        },
+    )
+    assert res.status_code == 201
+    order_id = res.json()["id"]
+    assert published[-1][0] == "order.created"
+    assert published[-1][1]["order_number"] == "QIS-1001"
+
+    client.patch(
+        f"/orders/{order_id}/assign",
+        json={"delivery_agent_id": 9, "delivery_agent_name": "Rafi", "delivery_agent_phone": "+919900112233"},
+    )
+    for step in ("PREPARING", "READY", "ON_THE_WAY", "DELIVERED"):
+        assert client.patch(f"/orders/{order_id}/status", json={"status": step}).status_code == 200
+
+    keys = [k for k, _ in published]
+    assert keys == [
+        "order.created",
+        "order.status_updated",
+        "order.status_updated",
+        "order.status_updated",
+        "order.delivered",
+    ]
+    assert published[-1][1]["agent_id"] == 9

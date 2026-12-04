@@ -187,3 +187,49 @@ def test_category_and_dish_image_url_persistence(client: TestClient):
         json={"images": ["1", "2", "3", "4"]},
     )
     assert too_many.status_code == 422
+
+
+def test_redis_menu_caching_invalidation_and_metrics(client: TestClient, monkeypatch):
+    from fnmatch import fnmatch
+    from app import cache
+
+    store: dict[str, str] = {}
+
+    class FakeRedis:
+        def get(self, key: str):
+            return store.get(key)
+
+        def set(self, key: str, value: str, ex: int | None = None):
+            store[key] = value
+
+        def scan_iter(self, match: str = "*"):
+            return [k for k in store if fnmatch(k, match)]
+
+        def delete(self, *keys: str):
+            for k in keys:
+                store.pop(k, None)
+
+    monkeypatch.setattr(cache, "get_redis_client", lambda: FakeRedis())
+    monkeypatch.setitem(cache._stats, "hits", 0)
+    monkeypatch.setitem(cache._stats, "misses", 0)
+
+    # First read populates cache (miss), second read hits cache
+    r1 = client.get("/menu/categories")
+    assert r1.status_code == 200
+    assert "X-Process-Time-Ms" in r1.headers
+    assert "menu:categories:all" in store
+
+    r2 = client.get("/menu/categories")
+    assert r2.status_code == 200
+    assert cache.get_cache_stats()["hits"] == 1
+    assert cache.get_cache_stats()["misses"] == 1
+
+    # Creating a category invalidates cached menu keys
+    c_res = client.post("/menu/categories", json={"name": "Desserts"})
+    assert c_res.status_code == 201
+    assert "menu:categories:all" not in store
+
+    metrics_res = client.get("/metrics")
+    assert metrics_res.status_code == 200
+    assert "qissa_menu_cache_hits_total 1" in metrics_res.text
+    assert "qissa_http_requests_total" in metrics_res.text

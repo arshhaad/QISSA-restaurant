@@ -78,3 +78,38 @@ def test_create_list_and_mark_read(client: TestClient):
     all_res = client.post("/notifications/mark-all-read", params={"phone": "+919876543210"})
     assert all_res.status_code == 200
     assert all_res.json()["marked_read"] == 1
+
+
+def test_rabbitmq_order_event_consumer_persists_notification(monkeypatch):
+    import json
+    from app import consumer, service
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(consumer, "SessionLocal", TestingSessionLocal)
+
+    raw_event = json.dumps(
+        {
+            "customer_phone": "+919876543210",
+            "order_id": 42,
+            "order_number": "QIS-1042",
+            "status": "PREPARING",
+            "title": "Order Preparing",
+            "message": "Your order QIS-1042 is now being freshly prepared in our kitchen.",
+        }
+    ).encode("utf-8")
+    consumer.process_order_event(raw_event)
+
+    db = TestingSessionLocal()
+    try:
+        items = service.list_notifications("+919876543210", db)
+        assert len(items) == 1
+        assert items[0].order_number == "QIS-1042"
+        assert items[0].status == "PREPARING"
+    finally:
+        db.close()

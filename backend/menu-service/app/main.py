@@ -6,8 +6,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app import cache
 from app.config import settings
 from app.database import Base, SessionLocal, engine
+from app.observability import install_observability
 from app.routes import router as menu_router
 from app.seed import seed_menu
 
@@ -42,6 +44,18 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
+def _menu_cache_metrics() -> list[str]:
+    stats = cache.get_cache_stats()
+    return [
+        "# HELP qissa_menu_cache_hits_total Total Redis menu cache hits.",
+        "# TYPE qissa_menu_cache_hits_total counter",
+        f'qissa_menu_cache_hits_total {stats["hits"]}',
+        "# HELP qissa_menu_cache_misses_total Total Redis menu cache misses.",
+        "# TYPE qissa_menu_cache_misses_total counter",
+        f'qissa_menu_cache_misses_total {stats["misses"]}',
+    ]
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -49,6 +63,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+install_observability(app, "menu-service", extra_metrics_fn=_menu_cache_metrics)
 
 app.include_router(menu_router)
 

@@ -111,3 +111,9 @@ def test_gateway_retries_idempotent_get_on_connect_error():
         res = client.get("/menu/categories")
         assert res.status_code == 200
         assert res.json() == {"ok": True, "attempts": 2}
+        assert "X-Process-Time-Ms" in res.headers
+        assert "X-Request-ID" in res.headers
+
+        metrics_res = client.get("/metrics")
+        assert metrics_res.status_code == 200
+        assert 'qissa_http_requests_total{service="api-gateway",method="GET",path="/menu/categories",status="200"}' in metrics_res.text
