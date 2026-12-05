@@ -1,0 +1,17 @@
+{
+  "name": "QISSA Delivery Agent",
+  "short_name": "QISSA Agent",
+  "description": "QISSA Delivery Partner Portal — Orders, Wallet & Reviews",
+  "start_url": "/agent",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    {
+      "src": "/favicon-agent.svg?v=3",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

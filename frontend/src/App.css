@@ -1628,6 +1628,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   margin-bottom: 1rem;
 }
 
@@ -1638,6 +1640,9 @@
 .profile-subtabs {
   display: inline-flex;
   gap: 0.35rem;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   background: #f5f5f5;
   padding: 0.25rem;
   border-radius: 999px;
@@ -2940,7 +2945,7 @@ html,
 body,
 #root {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 @media (max-width: 640px) {
@@ -3105,6 +3110,24 @@ body,
 
   .profile-pill-name {
     display: none;
+  }
+
+  .auth-card {
+    padding: 1.35rem 1.1rem;
+  }
+
+  .landing-nav {
+    gap: 0.75rem;
+  }
+
+  .qissa-logo {
+    font-size: 1.2rem;
+    letter-spacing: 0.24em;
+  }
+
+  .nav-login-btn {
+    padding: 0.52rem 1rem;
+    font-size: 0.88rem;
   }
 }
 
