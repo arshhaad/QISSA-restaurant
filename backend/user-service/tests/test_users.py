@@ -118,3 +118,13 @@ def test_create_list_and_delete_addresses(client: TestClient):
 
     del_res = client.delete(f"/users/addresses/{addr_id}")
     assert del_res.status_code == 204
+
+
+def test_health_timing_headers_and_metrics(client: TestClient):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert "X-Request-ID" in res.headers
+    assert "X-Process-Time-Ms" in res.headers
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert 'service="user-service"' in metrics.text

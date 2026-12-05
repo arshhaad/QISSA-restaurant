@@ -82,3 +82,13 @@ def test_upi_payment_records_paid_and_fetches_by_order(client: TestClient):
     get_res = client.get("/payments/order/2")
     assert get_res.status_code == 200
     assert get_res.json()["provider_ref"] == "UTR445566"
+
+
+def test_health_timing_headers_and_metrics(client: TestClient):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert "X-Request-ID" in res.headers
+    assert "X-Process-Time-Ms" in res.headers
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert 'service="payment-service"' in metrics.text

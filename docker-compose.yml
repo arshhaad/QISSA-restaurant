@@ -163,8 +163,11 @@ services:
       - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
       - api-gateway
+      - auth-service
+      - user-service
       - menu-service
       - order-service
+      - payment-service
       - notification-service
       - delivery-service
 

@@ -6,6 +6,14 @@ scrape_configs:
     static_configs:
       - targets: ["api-gateway:8000"]
 
+  - job_name: qissa-auth-service
+    static_configs:
+      - targets: ["auth-service:8001"]
+
+  - job_name: qissa-user-service
+    static_configs:
+      - targets: ["user-service:8002"]
+
   - job_name: qissa-menu-service
     static_configs:
       - targets: ["menu-service:8003"]
@@ -13,6 +21,10 @@ scrape_configs:
   - job_name: qissa-order-service
     static_configs:
       - targets: ["order-service:8004"]
+
+  - job_name: qissa-payment-service
+    static_configs:
+      - targets: ["payment-service:8006"]
 
   - job_name: qissa-notification-service
     static_configs:

@@ -8,6 +8,7 @@ from sqlalchemy import inspect, text
 
 from app.config import settings
 from app.database import Base, engine
+from app.observability import install_observability
 from app.routes import router as user_router
 
 
@@ -47,6 +48,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+install_observability(app, "user-service")
 
 app.include_router(user_router)
 

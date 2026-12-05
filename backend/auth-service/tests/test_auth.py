@@ -102,3 +102,13 @@ def test_full_otp_login_and_me_flow(client: TestClient):
 def test_me_requires_valid_token(client: TestClient):
     assert client.get("/auth/me").status_code == 401
     assert client.get("/auth/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
+
+
+def test_health_timing_headers_and_metrics(client: TestClient):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert "X-Request-ID" in res.headers
+    assert "X-Process-Time-Ms" in res.headers
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert 'service="auth-service"' in metrics.text
