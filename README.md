@@ -1,6 +1,6 @@
 # QISSA Restaurant — Microservices Architecture
 
-A full-stack microservices system for **QISSA Restaurant**, built with **Python (FastAPI + SQLAlchemy + Pydantic)** for core customer and delivery microservices, **Django REST Framework** as the Admin Backend-for-Frontend (BFF), **React + Vite** for the Customer, Delivery Agent, and Admin web portals, **RabbitMQ** for async event messaging, **Redis** for menu read caching, **Prometheus + Grafana** for performance monitoring, and **Docker Compose + Nginx** for containerized orchestration.
+A full-stack microservices system for **QISSA Restaurant**, built with **Python (FastAPI + SQLAlchemy + Pydantic)** for core customer and delivery microservices, **Django REST Framework** as the Admin Backend-for-Frontend (BFF), **React + Vite** for the Customer, Delivery Agent, and Admin web portals, **RabbitMQ** for async event messaging, **Redis** for menu read caching, **Grafana** for live performance monitoring, and **Docker Compose + Nginx** for containerized orchestration.
 
 ## Tech Stack
 
@@ -10,7 +10,7 @@ A full-stack microservices system for **QISSA Restaurant**, built with **Python 
 | **API Gateway** | FastAPI async reverse proxy (`httpx`), `PyJWT` edge verification, `tenacity` retries |
 | **Async Messaging** | **RabbitMQ** (`aio-pika`, durable topic exchange `qissa.events` + HTTP fallback) |
 | **Caching** | **Redis** (`redis:7-alpine`) caching `menu-service` reads with automatic write invalidation |
-| **Observability** | Structured JSON logs (`X-Request-ID`, `X-Process-Time-Ms`), Prometheus (`/metrics`, `:9090`), Grafana (`:3000`) |
+| **Observability** | Structured JSON logs (`X-Request-ID`, `X-Process-Time-Ms`), JSON `/metrics/overview`, **Grafana** (`:3000`) |
 | **Data & Validation** | SQLAlchemy 2.x + Pydantic v2 / `pydantic-settings` |
 | **Storage (Database-per-Service)** | Isolated SQLite database per service (portable to PostgreSQL via `DATABASE_URL`) |
 | **Admin Portal Backend** | Django + Django REST Framework (`QISSA-admin/backend`) acting as an HTTP BFF |
@@ -41,7 +41,7 @@ Each domain service owns its own schema, business rules, and storage volume—no
 | **Admin UI** | `QISSA-admin/frontend` | `5174` | React Admin portal (KPIs, Orders, Menu, CRM, Delivery Fleet) | `http://localhost:5174/QISSA` |
 | **RabbitMQ** | `docker-compose.yml` | `5672` / `15672` | Async topic exchange `qissa.events` (`order.*`, `order.delivered`) | Management UI: `http://localhost:15672` (`guest` / `guest`) |
 | **Redis** | `docker-compose.yml` | `6379` | In-memory menu read cache (`120s` TTL) | `redis://localhost:6379/0` |
-| **Prometheus + Grafana** | `infrastructure/` | `9090` / `3000` | Scrapes `/metrics` across gateway & services, renders live dashboards | Prometheus: `:9090`, Grafana: `http://localhost:3000` (`admin` / `admin`) |
+| **Grafana** | `infrastructure/grafana/` | `3000` | Live microservices & Redis cache monitoring dashboard | `http://localhost:3000` (`admin` / `admin`) |
 
 #### Clean Modular Layout per Microservice
 ```text
@@ -93,12 +93,7 @@ flowchart LR
     AdminBFF -- "HTTP sync (httpx)" --> User
     AdminBFF -- "HTTP sync (httpx)" --> Delivery
 
-    Prom["Prometheus (:9090)"] -- "scrape /metrics" --> GW
-    Prom --> Menu
-    Prom --> Order
-    Prom --> Notif
-    Prom --> Delivery
-    Grafana["Grafana (:3000)"] --> Prom
+    Grafana["Grafana (:3000)"] -- "poll /metrics/overview" --> GW
 ```
 
 #### Order, Dispatch, Commission & Review Flow
@@ -117,8 +112,8 @@ flowchart LR
 - **Idempotent Commission & Payment Writes**: `payment-service` guards on `order_id`, and `delivery-service` checks for existing `COMMISSION` ledger rows per `order_id` so RabbitMQ redeliveries never double-credit an agent.
 - **Operational Observability**:
   - Every request logs JSON (`service`, `request_id`, `method`, `path`, `status`, `duration_ms`) and returns `X-Request-ID` + `X-Process-Time-Ms` headers.
-  - `/metrics` exposes Prometheus counters (`qissa_http_requests_total`, `qissa_http_errors_total`, `qissa_http_request_duration_ms_sum`, `qissa_menu_cache_hits_total`).
-  - Pre-provisioned Grafana (`http://localhost:3000`) renders live traffic, latency, error rate, and Redis cache metrics automatically.
+  - `/metrics` on each service and `GET /metrics/overview` on `api-gateway` expose JSON request counts, errors, latency, and Redis cache hits/misses.
+  - Pre-provisioned **Grafana** (`http://localhost:3000`) polls `api-gateway` directly via the Infinity JSON datasource—no separate Prometheus container needed.
 
 ---
 
@@ -135,7 +130,6 @@ Access:
 - **Admin Portal:** `http://localhost:5174/QISSA` (`admin` / `qissa123`)
 - **API Gateway Health:** `http://localhost:8000/health`
 - **RabbitMQ Management UI:** `http://localhost:15672` (`guest` / `guest`)
-- **Prometheus:** `http://localhost:9090`
 - **Grafana Dashboard:** `http://localhost:3000` (`admin` / `admin`)
 
 ### Option 2: Local Windows Development (`start-all.ps1`)

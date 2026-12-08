@@ -13,6 +13,27 @@ from app.main import app
 def _mock_handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == "/health":
         return httpx.Response(200, json={"status": "ok"})
+    if request.url.path == "/metrics":
+        port_service = {
+            8001: "auth-service",
+            8002: "user-service",
+            8003: "menu-service",
+            8004: "order-service",
+            8006: "payment-service",
+            8007: "notification-service",
+            8008: "delivery-service",
+        }.get(request.url.port, "unknown")
+        extra = {"menu_cache_hits": 4, "menu_cache_misses": 1} if port_service == "menu-service" else {}
+        return httpx.Response(
+            200,
+            json={
+                "service": port_service,
+                "requests_total": 3,
+                "errors_total": 0,
+                "avg_latency_ms": 2.5,
+                "extra": extra,
+            },
+        )
     return httpx.Response(
         200,
         json={
@@ -54,6 +75,12 @@ def test_gateway_health_and_proxy_routing():
 
         missing_res = client.get("/unknown/path")
         assert missing_res.status_code == 404
+
+        overview_res = client.get("/metrics/overview")
+        assert overview_res.status_code == 200
+        overview = overview_res.json()
+        assert overview["summary"]["services_up"] == 8
+        assert overview["summary"]["menu_cache_hits"] == 4
 
 
 def test_gateway_jwt_validation_and_identity_forwarding(monkeypatch):
@@ -116,4 +143,5 @@ def test_gateway_retries_idempotent_get_on_connect_error():
 
         metrics_res = client.get("/metrics")
         assert metrics_res.status_code == 200
-        assert 'qissa_http_requests_total{service="api-gateway",method="GET",path="/menu/categories",status="200"}' in metrics_res.text
+        assert metrics_res.json()["service"] == "api-gateway"
+        assert metrics_res.json()["requests_total"] >= 1

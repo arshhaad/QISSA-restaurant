@@ -112,6 +112,75 @@ async def aggregate_health(client: httpx.AsyncClient) -> dict:
     return {"status": overall, "service": "api-gateway", "upstreams": services}
 
 
+async def _fetch_upstream_metrics(
+    client: httpx.AsyncClient,
+    name: str,
+    base_url: str,
+) -> dict:
+    try:
+        res = await client.get(f"{base_url}/metrics", timeout=2.0)
+        if res.status_code == 200:
+            data = res.json()
+            return {
+                "service": data.get("service", name),
+                "status": "ok",
+                "requests_total": int(data.get("requests_total", 0)),
+                "errors_total": int(data.get("errors_total", 0)),
+                "avg_latency_ms": float(data.get("avg_latency_ms", 0.0)),
+                "extra": data.get("extra", {}),
+            }
+        return {
+            "service": name,
+            "status": f"http_{res.status_code}",
+            "requests_total": 0,
+            "errors_total": 0,
+            "avg_latency_ms": 0.0,
+            "extra": {},
+        }
+    except httpx.HTTPError:
+        return {
+            "service": name,
+            "status": "unreachable",
+            "requests_total": 0,
+            "errors_total": 0,
+            "avg_latency_ms": 0.0,
+            "extra": {},
+        }
+
+
+async def aggregate_metrics(client: httpx.AsyncClient, gateway_metrics: dict) -> dict:
+    """Aggregate gateway and upstream microservice metrics into one JSON view for Grafana."""
+    routes = get_service_routes()
+    upstream_rows = await asyncio.gather(
+        *[_fetch_upstream_metrics(client, name, url) for name, url in routes.items()]
+    )
+    gateway_row = {
+        "service": gateway_metrics.get("service", "api-gateway"),
+        "status": "ok",
+        "requests_total": int(gateway_metrics.get("requests_total", 0)),
+        "errors_total": int(gateway_metrics.get("errors_total", 0)),
+        "avg_latency_ms": float(gateway_metrics.get("avg_latency_ms", 0.0)),
+        "extra": gateway_metrics.get("extra", {}),
+    }
+    all_services = [gateway_row, *upstream_rows]
+    menu_extra = next((s["extra"] for s in upstream_rows if s["service"] == "menu-service"), {})
+    services_up = sum(1 for s in all_services if s["status"] == "ok")
+    total_requests = sum(s["requests_total"] for s in all_services)
+    total_errors = sum(s["errors_total"] for s in all_services)
+
+    return {
+        "summary": {
+            "services_up": services_up,
+            "total_services": len(all_services),
+            "total_requests": total_requests,
+            "total_errors": total_errors,
+            "menu_cache_hits": int(menu_extra.get("menu_cache_hits", 0)),
+            "menu_cache_misses": int(menu_extra.get("menu_cache_misses", 0)),
+        },
+        "services": all_services,
+    }
+
+
 async def forward_request(
     client: httpx.AsyncClient,
     method: str,

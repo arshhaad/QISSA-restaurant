@@ -44,16 +44,12 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
-def _menu_cache_metrics() -> list[str]:
+def _menu_cache_metrics() -> dict[str, int]:
     stats = cache.get_cache_stats()
-    return [
-        "# HELP qissa_menu_cache_hits_total Total Redis menu cache hits.",
-        "# TYPE qissa_menu_cache_hits_total counter",
-        f'qissa_menu_cache_hits_total {stats["hits"]}',
-        "# HELP qissa_menu_cache_misses_total Total Redis menu cache misses.",
-        "# TYPE qissa_menu_cache_misses_total counter",
-        f'qissa_menu_cache_misses_total {stats["misses"]}',
-    ]
+    return {
+        "menu_cache_hits": stats["hits"],
+        "menu_cache_misses": stats["misses"],
+    }
 
 
 app.add_middleware(

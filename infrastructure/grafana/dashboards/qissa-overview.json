@@ -2,10 +2,10 @@
   "id": null,
   "uid": "qissa-microservices-overview",
   "title": "QISSA Restaurant — Microservices & Redis Overview",
-  "tags": ["qissa", "microservices", "redis"],
+  "tags": ["qissa", "microservices", "redis", "grafana"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "panels": [
     {
@@ -13,11 +13,16 @@
       "type": "stat",
       "title": "Services Up",
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "sum(up{job=~\"qissa-.*\"})",
-          "legendFormat": "Up"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "summary",
+          "columns": [{ "selector": "services_up", "text": "Services Up", "type": "number" }]
         }
       ]
     },
@@ -26,11 +31,16 @@
       "type": "stat",
       "title": "Redis Menu Cache Hits",
       "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "qissa_menu_cache_hits_total",
-          "legendFormat": "Hits"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "summary",
+          "columns": [{ "selector": "menu_cache_hits", "text": "Cache Hits", "type": "number" }]
         }
       ]
     },
@@ -39,11 +49,16 @@
       "type": "stat",
       "title": "Redis Menu Cache Misses",
       "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "qissa_menu_cache_misses_total",
-          "legendFormat": "Misses"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "summary",
+          "columns": [{ "selector": "menu_cache_misses", "text": "Cache Misses", "type": "number" }]
         }
       ]
     },
@@ -52,37 +67,82 @@
       "type": "stat",
       "title": "Total HTTP Errors (4xx/5xx)",
       "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "sum(qissa_http_errors_total) or vector(0)",
-          "legendFormat": "Errors"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "summary",
+          "columns": [{ "selector": "total_errors", "text": "Errors", "type": "number" }]
         }
       ]
     },
     {
       "id": 5,
-      "type": "timeseries",
-      "title": "HTTP Request Rate by Service (req/s)",
+      "type": "barchart",
+      "title": "Total Requests by Microservice",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "sum(rate(qissa_http_requests_total[1m])) by (service)",
-          "legendFormat": "{{service}}"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "services",
+          "columns": [
+            { "selector": "service", "text": "Service", "type": "string" },
+            { "selector": "requests_total", "text": "Requests", "type": "number" }
+          ]
         }
       ]
     },
     {
       "id": 6,
-      "type": "timeseries",
-      "title": "Average Request Latency by Service (ms)",
+      "type": "barchart",
+      "title": "Average Latency by Microservice (ms)",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
-      "datasource": { "type": "prometheus", "uid": "qissa-prometheus" },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
       "targets": [
         {
-          "expr": "sum(rate(qissa_http_request_duration_ms_sum[1m])) by (service) / sum(rate(qissa_http_request_duration_ms_count[1m])) by (service)",
-          "legendFormat": "{{service}} (ms)"
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "services",
+          "columns": [
+            { "selector": "service", "text": "Service", "type": "string" },
+            { "selector": "avg_latency_ms", "text": "Avg Latency (ms)", "type": "number" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Live Microservice Health & Performance Table",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "qissa-infinity" },
+      "targets": [
+        {
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://api-gateway:8000/metrics/overview",
+          "url_options": { "method": "GET" },
+          "root_selector": "services",
+          "columns": [
+            { "selector": "service", "text": "Service", "type": "string" },
+            { "selector": "status", "text": "Status", "type": "string" },
+            { "selector": "requests_total", "text": "Requests", "type": "number" },
+            { "selector": "errors_total", "text": "Errors", "type": "number" },
+            { "selector": "avg_latency_ms", "text": "Avg Latency (ms)", "type": "number" }
+          ]
         }
       ]
     }

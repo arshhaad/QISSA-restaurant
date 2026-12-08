@@ -111,4 +111,4 @@ def test_health_timing_headers_and_metrics(client: TestClient):
     assert "X-Process-Time-Ms" in res.headers
     metrics = client.get("/metrics")
     assert metrics.status_code == 200
-    assert 'service="auth-service"' in metrics.text
+    assert metrics.json()["service"] == "auth-service"

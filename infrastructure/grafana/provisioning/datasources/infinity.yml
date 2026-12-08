@@ -1,0 +1,12 @@
+apiVersion: 1
+
+datasources:
+  - name: QISSA Gateway Metrics
+    type: yesoreyeram-infinity-datasource
+    uid: qissa-infinity
+    access: proxy
+    isDefault: true
+    editable: true
+    jsonData:
+      allowedHosts:
+        - http://api-gateway:8000

@@ -39,6 +39,13 @@ async def health_check(request: Request) -> dict:
     return await service.aggregate_health(request.app.state.http_client)
 
 
+@app.get("/metrics/overview", tags=["monitoring"])
+async def metrics_overview(request: Request) -> dict:
+    """Aggregate JSON metrics across the gateway and all microservices for Grafana."""
+    gateway_metrics = request.app.state.get_metrics()
+    return await service.aggregate_metrics(request.app.state.http_client, gateway_metrics)
+
+
 @app.api_route(
     "/{service_prefix}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],

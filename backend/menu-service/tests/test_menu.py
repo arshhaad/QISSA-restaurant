@@ -231,5 +231,7 @@ def test_redis_menu_caching_invalidation_and_metrics(client: TestClient, monkeyp
 
     metrics_res = client.get("/metrics")
     assert metrics_res.status_code == 200
-    assert "qissa_menu_cache_hits_total 1" in metrics_res.text
-    assert "qissa_http_requests_total" in metrics_res.text
+    body = metrics_res.json()
+    assert body["service"] == "menu-service"
+    assert body["extra"]["menu_cache_hits"] == 1
+    assert body["requests_total"] >= 3
